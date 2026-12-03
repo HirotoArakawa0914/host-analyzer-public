@@ -8,7 +8,21 @@
 
 ## 使い方
 
-このフォルダに移動してから実行する。
+### 1ファイル版(おすすめ)
+
+`host_analyzer.py` の1ファイルだけで動く。
+
+1. GitHub で `host_analyzer.py` を開き、右上の「Copy raw file」でコピーする。
+2. メモ帳に貼り付け、`host_analyzer.py` という名前で、文字コード **UTF-8** で保存する。
+3. 保存したフォルダで実行する。
+
+```
+python host_analyzer.py normalize <ファイルまたはフォルダ>
+```
+
+### パッケージ版
+
+フォルダ一式を取得できる場合は、このフォルダに移動してから実行する。
 
 PowerShell:
 ```
@@ -21,6 +35,8 @@ python -m host_analyzer normalize <ファイルまたはフォルダ>
 set PYTHONPATH=src
 python -m host_analyzer normalize <ファイルまたはフォルダ>
 ```
+
+以下の例は `python -m host_analyzer` で書いているが、1ファイル版では `python host_analyzer.py` に読み替える。
 
 ### normalize: COBOL ソースの正規化
 
