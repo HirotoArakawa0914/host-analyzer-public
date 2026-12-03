@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "host-analyzer"
+version = "0.0.1"
+description = "Static analyzer for mainframe assets (COBOL, COPY, JCL, ...)"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.17", "mypy>=2.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["tests/fixtures"]
+
+[tool.ruff.lint]
+# E/F: 基本, I: import順, B: バグになりやすい書き方, UP: 新しい構文, ANN: 型注釈の付け忘れ
+select = ["E", "F", "I", "B", "UP", "ANN"]
+
+[tool.mypy]
+# Java 移行を見据え、型を厳密にチェックする
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+exclude = ["tests/fixtures/"]
