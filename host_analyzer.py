@@ -1,5 +1,5 @@
 # Host Analyzer(1ファイル版)
-# scripts/export_public.py が自動生成。元のコミット: 2064ba8
+# scripts/export_public.py が自動生成。元のコミット: 5cc6c0a
 #
 # 使い方: python host_analyzer.py normalize <ファイルまたはフォルダ>
 
@@ -161,8 +161,7 @@ def normalize(
     texts = _decode_lines(data, encoding, tab_size, diags)
     lines = tuple(_split_line(i, t, encoding, diags) for i, t in enumerate(texts, start=1))
     fixed_length = _detect_fixed_record_length(lines)
-    for line in lines:
-        _check_column_shift(line, fixed_length, encoding, diags)
+    _check_column_shifts(lines, fixed_length, encoding, diags)
     logical = tuple(_join_continuations(lines, include_debug, diags))
     return NormalizedSource(
         name=name,
@@ -298,41 +297,45 @@ def _detect_fixed_record_length(lines: tuple[SourceLine, ...]) -> int | None:
     return None
 
 
-def _check_column_shift(
-    line: SourceLine, fixed_length: int | None, encoding: str, diags: _Collector
+def _check_column_shifts(
+    lines: tuple[SourceLine, ...], fixed_length: int | None, encoding: str, diags: _Collector
 ) -> None:
-    """SO/SI が除去されて桁がずれている行を検出する。
+    """SO/SI が除去されて桁がずれている行を、ファイル単位で検出する。
 
-    判定(どちらかに当てはまれば「ずれあり」):
+    SO/SI は漢字の連なりの前後に必ず付くため、変換で除去されていれば、そのファイルの
+    漢字を含む行はすべてずれている。そこで、除去の証拠がファイル内に1行でもあれば、
+    漢字を含む行をすべて「ずれあり」(COLUMN_SHIFT)とする。証拠は次のどちらか。
       1. 固定長のファイルで、行の長さが「固定長 - 2 x 漢字の連なりの数」になっている。
       2. 漢字の連なりの直前・直後に、空白以外の1バイト文字が隣接している。
          SO/SI が空白に置き換わっていれば、漢字の前後には必ず空白が入るため。
-    どちらでも判定できないときは「ずれの可能性あり」として警告する。
+    証拠がなければ「ずれの可能性あり」(COLUMN_SHIFT_POSSIBLE)とする。
+
+    行の長さが固定長と同じでも、ずれていないとは言えない。除去で短くなった分を、
+    行末の空白で埋めて固定長にそろえる変換があるため。
     """
-    if line.dbcs_runs == 0:
-        return
-    shift = 2 * line.dbcs_runs
-    first_col = _first_dbcs_column(line.raw, encoding)
+    dbcs_lines = [line for line in lines if line.dbcs_runs > 0]
+    evidence: dict[int, str] = {}
+    for line in dbcs_lines:
+        if fixed_length is not None and fixed_length - line.byte_length == 2 * line.dbcs_runs:
+            evidence[line.number] = "行の長さが固定長より短い"
+        elif _dbcs_touches_sbcs(line.raw, encoding):
+            evidence[line.number] = "漢字の前後に空白がない"
 
-    if fixed_length is not None:
-        shortfall = fixed_length - line.byte_length
-        if shortfall == 0:
-            return
-        if shortfall == shift:
-            _warn_shift(line, shift, first_col, "行の長さが固定長より短い", diags)
-            return
-
-    if _dbcs_touches_sbcs(line.raw, encoding):
-        _warn_shift(line, shift, first_col, "漢字の前後に空白がない", diags)
-        return
-
-    diags.add(
-        "COLUMN_SHIFT_POSSIBLE",
-        Severity.WARNING,
-        f"漢字を含む行。SO/SI 除去による桁ずれの可能性がある(ずれる場合は最大 {shift} バイト)",
-        line.number,
-        first_col,
-    )
+    for line in dbcs_lines:
+        shift = 2 * line.dbcs_runs
+        first_col = _first_dbcs_column(line.raw, encoding)
+        if evidence:
+            reason = evidence.get(line.number, "同じファイルの他の行で SO/SI の除去を確認")
+            _warn_shift(line, shift, first_col, reason, diags)
+        else:
+            diags.add(
+                "COLUMN_SHIFT_POSSIBLE",
+                Severity.WARNING,
+                f"漢字を含む行。SO/SI 除去による桁ずれの可能性がある"
+                f"(ずれる場合は最大 {shift} バイト)",
+                line.number,
+                first_col,
+            )
 
 
 def _warn_shift(line: SourceLine, shift: int, first_col: int, reason: str, d: _Collector) -> None:
